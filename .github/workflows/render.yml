@@ -46,7 +46,7 @@ jobs:
   # Job 2: Render 1,980 frames across 6 parallel Ubuntu runners (330 frames each)
   render-chunks:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 200
     strategy:
       fail-fast: false
       matrix:
