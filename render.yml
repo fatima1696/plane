@@ -1,0 +1,117 @@
+name: Render 9x16 Vapor Cone Explainer (Chunked Parallel)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'config/**'
+      - 'src/**'
+      - 'scripts/**'
+
+jobs:
+  # Job 1: Generate voiceover + procedural SFX in parallel with video chunks
+  audio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install FFmpeg + espeak-ng fallback
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg espeak-ng
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Python audio dependencies
+        run: pip install -r requirements.txt
+
+      - name: Generate Voiceover + Procedural SFX
+        run: python3 scripts/generate_audio.py
+
+      - name: Upload audio & captions
+        uses: actions/upload-artifact@v4
+        with:
+          name: audio-track
+          path: |
+            output/master_audio.wav
+            output/captions.srt
+          retention-days: 1
+
+  # Job 2: Render 1,980 frames across 6 parallel Ubuntu runners (330 frames each)
+  render-chunks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        chunk: [0, 1, 2, 3, 4, 5]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Node dependencies and Playwright Chromium
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+
+      - name: Render Chunk ${{ matrix.chunk }} of 6
+        run: node scripts/render.mjs --chunk ${{ matrix.chunk }} --total-chunks 6
+
+      - name: Upload chunk ${{ matrix.chunk }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: video-chunk-${{ matrix.chunk }}
+          path: output/chunk_${{ matrix.chunk }}.mp4
+          retention-days: 1
+
+  # Job 3: Losslessly stitch all 6 chunks + mux audio into final MP4
+  merge:
+    needs: [audio, render-chunks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Stitch chunks and mux audio
+        run: |
+          mkdir -p output
+          for i in 0 1 2 3 4 5; do
+            echo "file '$PWD/artifacts/video-chunk-${i}/chunk_${i}.mp4'" >> concat.txt
+          done
+          cat concat.txt
+          ffmpeg -y -f concat -safe 0 -i concat.txt             -i artifacts/audio-track/master_audio.wav             -c:v copy -c:a aac -b:a 192k -movflags +faststart -shortest             output/vapor-cone-9x16.mp4
+          cp artifacts/audio-track/captions.srt output/captions.srt
+
+      - name: Upload Final Video & Captions
+        uses: actions/upload-artifact@v4
+        with:
+          name: vapor-cone-9x16-video
+          path: |
+            output/vapor-cone-9x16.mp4
+            output/captions.srt
+          retention-days: 14

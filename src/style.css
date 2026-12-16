@@ -1,0 +1,95 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  background: #080d14;
+  overflow: hidden;
+  font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#stage {
+  position: relative;
+  width: 1080px;
+  height: 1920px;
+  max-width: 100vw;
+  max-height: 100vh;
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+  background: #0d1520;
+}
+
+#scene-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+#hud-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.hud-badge {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 16px 32px;
+  border-radius: 10px;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  backdrop-filter: blur(12px);
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
+  white-space: nowrap;
+  transition: opacity 0.15s linear;
+}
+
+.hud-badge.pos-top {
+  top: 190px;
+}
+
+.hud-badge.pos-upper {
+  top: 290px;
+}
+
+.hud-badge.pos-bottom_left {
+  left: 72px;
+  transform: none;
+  bottom: 360px;
+}
+
+.hud-badge.accent-cyan {
+  background: rgba(11, 31, 48, 0.84);
+  color: #67e8f9;
+  border-color: rgba(56, 189, 248, 0.65);
+}
+
+.hud-badge.accent-amber {
+  background: rgba(45, 22, 10, 0.86);
+  color: #fdba74;
+  border-color: rgba(249, 115, 22, 0.72);
+}
+
+.hud-badge.accent-frost {
+  background: rgba(226, 241, 255, 0.9);
+  color: #0f172a;
+  border-color: #ffffff;
+}
+
+.hud-badge.accent-slate {
+  background: rgba(15, 23, 42, 0.85);
+  color: #e2e8f0;
+  border-color: rgba(148, 163, 184, 0.45);
+}

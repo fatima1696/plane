@@ -1,0 +1,22 @@
+{
+  "name": "vapor-cone-explainer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4173",
+    "audio": "python3 scripts/generate_audio.py",
+    "render": "node scripts/render.mjs",
+    "render:full": "npm run audio && npm run render"
+  },
+  "dependencies": {
+    "three": "^0.169.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.48.2",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.10"
+  }
+}
