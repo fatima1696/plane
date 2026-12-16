@@ -8,7 +8,6 @@ const config = JSON.parse(fs.readFileSync(path.join(ROOT, 'config/shots.json'), 
 const { width, height, fps, duration } = config.meta;
 const totalFrames = Math.round(duration * fps);
 
-// Parse --chunk and --total-chunks CLI flags (or env vars)
 function getArg(name, fallback) {
   const idx = process.argv.indexOf(`--${name}`);
   if (idx !== -1 && process.argv[idx + 1] !== undefined) {
@@ -20,7 +19,13 @@ function getArg(name, fallback) {
 const chunkIndex = getArg('chunk', Number(process.env.CHUNK_INDEX ?? 0));
 const totalChunks = getArg('total-chunks', Number(process.env.TOTAL_CHUNKS ?? 1));
 
-if (!Number.isInteger(chunkIndex) || !Number.isInteger(totalChunks) || totalChunks < 1 || chunkIndex < 0 || chunkIndex >= totalChunks) {
+if (
+  !Number.isInteger(chunkIndex) ||
+  !Number.isInteger(totalChunks) ||
+  totalChunks < 1 ||
+  chunkIndex < 0 ||
+  chunkIndex >= totalChunks
+) {
   throw new Error(`Invalid chunk parameters: chunk=${chunkIndex}, totalChunks=${totalChunks}`);
 }
 
@@ -37,12 +42,20 @@ const videoOut = isChunked
   ? path.join(outDir, `chunk_${chunkIndex}.mp4`)
   : path.join(outDir, 'vapor-cone-9x16.mp4');
 
-// 1. Start Vite server and poll until HTTP responds
-const vite = spawn('npx', ['vite', '--port', '4173', '--strictPort', '--host', '127.0.0.1'], {
+// 1. Launch Vite directly in a detached process group so it never blocks Node exit
+const viteBin = path.join(
+  ROOT,
+  'node_modules',
+  '.bin',
+  process.platform === 'win32' ? 'vite.cmd' : 'vite'
+);
+const vite = spawn(viteBin, ['--port', '4173', '--strictPort', '--host', '127.0.0.1'], {
   cwd: ROOT,
-  stdio: 'pipe',
+  stdio: 'ignore',
+  detached: process.platform !== 'win32',
+  shell: process.platform === 'win32',
 });
-vite.stderr.on('data', (d) => process.stderr.write(d));
+vite.unref();
 
 async function waitForServer(url, timeoutMs = 25000) {
   const start = Date.now();
@@ -62,7 +75,7 @@ await waitForServer('http://127.0.0.1:4173/');
 
 console.log(
   `[render] Chunk ${chunkIndex + 1}/${totalChunks}: capturing frames ${startFrame}..${endFrame - 1} ` +
-  `(${chunkFrameCount} frames @ ${width}x${height} ${fps}fps) -> ${path.basename(videoOut)}`
+    `(${chunkFrameCount} frames @ ${width}x${height} ${fps}fps) -> ${path.basename(videoOut)}`
 );
 
 // 2. Launch headless Chromium with WebGL SwiftShader/ANGLE support
@@ -82,7 +95,7 @@ const page = await browser.newPage({ viewport: { width, height }, deviceScaleFac
 await page.goto('http://127.0.0.1:4173/?render=1', { waitUntil: 'networkidle' });
 await page.waitForFunction(() => typeof window.__setRenderTime === 'function');
 
-// 3. Pipe high-quality JPEG frames into FFmpeg (3x-5x faster than PNG on CPU runners)
+// 3. Pipe high-quality JPEG frames into FFmpeg
 const ffmpegArgs = [
   '-y',
   '-f', 'image2pipe',
@@ -125,17 +138,28 @@ try {
     if (done % 50 === 0 || done === chunkFrameCount) {
       console.log(
         `[render] Chunk ${chunkIndex}: ${done}/${chunkFrameCount} ` +
-        `(${((done / chunkFrameCount) * 100).toFixed(1)}%)`
+          `(${((done / chunkFrameCount) * 100).toFixed(1)}%)`
       );
     }
   }
 } finally {
   ffmpeg.stdin.end();
   await new Promise((resolve, reject) => {
-    ffmpeg.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`FFmpeg exited ${code}`))));
+    ffmpeg.on('close', (code) =>
+      code === 0 ? resolve() : reject(new Error(`FFmpeg exited ${code}`))
+    );
   });
   await browser.close();
-  vite.kill('SIGTERM');
+  try {
+    if (process.platform !== 'win32' && vite.pid) {
+      process.kill(-vite.pid, 'SIGTERM');
+    } else {
+      vite.kill('SIGTERM');
+    }
+  } catch {
+    // already exited
+  }
 }
 
 console.log(`[render] Chunk ${chunkIndex} complete: ${videoOut}`);
+process.exit(0);
